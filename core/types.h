@@ -1,8 +1,11 @@
 #ifndef TYPES_H
 #define TYPES_H
 
+#include "dynamic_arr.h"
 #include <stdbool.h>
 #include <stdint.h>
+#include <pthread.h>
+#include <stdio.h>
 
 typedef enum : uint16_t {
   MOVE_ACTION,
@@ -100,6 +103,45 @@ struct UncommittedStroke {
   uint16_t unique_player_index;
   bool finished;
 };
+
+typedef struct {
+  UncommittedStroke* uncommitted_stroke_ptr;
+} UncommittedStrokeContainer;
+
+typedef struct {
+  uint32_t stroke_index;
+  UncommittedStroke* uncommitted_stroke_link;
+} StrokeContainer;
+
+DECLARE_LIST(UCS, UncommittedStrokeContainer)
+DECLARE_LIST(S, StrokeContainer)
+
+typedef struct {
+  // an array of pointers to uncommittedStroke objects in fragmented memory
+  UncommittedStroke** array;
+  pthread_mutex_t mutex;
+  pthread_cond_t cond;
+  uint16_t capacity;  // 2 bytes
+  uint16_t len;       // 2 bytes
+  uint16_t begin;     // 2 bytes
+  UCSList active_strokes_list;
+} UncommittedStrokesQueue;
+
+// manages strokes for a single layer in an art work
+// strokes from multiple players are stored
+// an artwork has a stroke manager for every layer it contains
+typedef struct {
+  Stroke* strokes;
+  StrokePoint* points;
+  pthread_mutex_t mutex;
+  pthread_cond_t cond;
+  uint32_t strokes_capacity;  // 4 bytes
+  uint32_t points_capacity;   // 4 bytes
+  uint32_t strokes_len;       // 4 bytes
+  uint32_t points_len;        // 4 bytes
+  // uint16_t* last_stroke_index_for_players;
+  SList active_strokes_list;
+} StrokeManager;
 
 #define MAX_HEADER_LENGTH sizeof(PlayerPositionUpdatePacket)
 #define MAX_CHAT_SIZE 500

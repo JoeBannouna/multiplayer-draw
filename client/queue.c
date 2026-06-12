@@ -19,7 +19,7 @@ void QU_initalize(Queue* queue, uint16_t capacity) {
   if (queue->array == NULL) {
     printf("Queue malloc failed!\n");
     exit(1);
-  } else printf("Allocated queue of total array size %ld bytes\n", capacity * sizeof(MoveAction));
+  } // else printf("Allocated queue of total array size %ld bytes\n", capacity * sizeof(MoveAction));
 
   queue->capacity = capacity;
 }

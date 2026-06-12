@@ -46,3 +46,40 @@ Due to the low-level nature of C, I advice you not to trust this code in a produ
   - [ ] layers?
 - [ ] UI Chatting functionality
 - [ ] Cross-platform releases
+
+# Folder structure
+```
+├── CMakeLists.txt
+├── README.md
+├── UNDO-REDO.md
+├── assets
+│   └── blackbuck.bmp
+├── client
+│   ├── globals.c
+│   ├── main.c
+│   ├── network.c
+│   ├── player.c
+│   ├── player.h
+│   ├── queue.c
+│   └── queue.h
+├── core
+│   ├── artwork.h
+│   ├── dynamic_arr.h
+│   ├── network_utils.c
+│   ├── network_utils.h
+│   ├── object_pool.h
+│   ├── player_manager.h
+│   ├── stroke_manager.c
+│   ├── stroke_manager.h
+│   ├── types.h
+│   ├── uncommitted_strokes_queue.c
+│   └── uncommitted_strokes_queue.h
+└── server
+    ├── app.c
+    ├── handle_client.c
+    ├── player.c
+    ├── player.h
+    ├── server_data.c
+    ├── server_data.h
+    └── state.c
+```

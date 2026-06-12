@@ -177,7 +177,7 @@ int main(int argc, char* argv[]) {
             if (keyboard_state[SDL_SCANCODE_LCTRL]) {
               if (keyboard_state[SDL_SCANCODE_LSHIFT]) {
                 printf("Attempting redo\n");
-                USQ_redo_stroke(&uncommitted_strokes_queue, &stroke_manager, my_player_index);
+                SM_redo_stroke(&stroke_manager, &uncommitted_strokes_queue, my_player_index);
               } else {
                 printf("Attempting undo\n");
                 USQ_undo_stroke(&uncommitted_strokes_queue, &stroke_manager, my_player_index);
@@ -208,10 +208,7 @@ int main(int argc, char* argv[]) {
           );
         }
 
-        if (event.button.button  == SDL_BUTTON_RIGHT) {
-          stop_draining_debug = true;
-          
-        }
+        if (event.button.button == SDL_BUTTON_RIGHT) { stop_draining_debug = true; }
       }
 
       if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
@@ -220,7 +217,7 @@ int main(int argc, char* argv[]) {
           is_mouse_left_button_down = false;
           current_uncommitted_stroke->finished = true;
           if (stop_draining_debug == false) USQ_drain(&uncommitted_strokes_queue, &stroke_manager);
-          USQ_print_refs(&uncommitted_strokes_queue, &stroke_manager, my_player_index);
+          // USQ_print_refs(&uncommitted_strokes_queue, &stroke_manager, my_player_index);
         }
       }
     }

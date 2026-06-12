@@ -35,3 +35,10 @@ target_link_libraries(client PRIVATE SDL3::SDL3 m pthread)
 add_executable(server server/app.c)
 target_compile_options(server PRIVATE ${COMMON_FLAGS})
 target_link_libraries(server PRIVATE m pthread)
+
+# --- Tests ----
+add_executable(test tests/test.c)
+target_compile_options(test PRIVATE ${COMMON_FLAGS})
+target_sources(test
+    PRIVATE "$<$<CONFIG:Debug>:${CMAKE_CURRENT_SOURCE_DIR}/core/*.c>"
+)

@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <stdlib.h>
 
-#include "types.h"
+// #include "types.h"
 
 // typedef struct {
 //   // int      unique_player_index;
@@ -21,7 +21,7 @@
 
 #define DECLARE_LIST(Name, PayloadType)                                                \
   typedef struct {                                                                     \
-    uint16_t unique_player_index;                                                       \
+    uint16_t unique_player_index;                                                      \
     PayloadType data;                                                                  \
   } Name##Entry;                                                                       \
                                                                                        \
@@ -36,6 +36,8 @@
     l->count = 0;                                                                      \
     l->items = malloc(l->capacity * sizeof(Name##Entry));                              \
   }                                                                                    \
+                                                                                       \
+  void Name##List_destroy(Name##List* l) { free(l->items); }                           \
                                                                                        \
   void Name##List_add_entry(Name##List* l, Name##Entry* entry_ptr) {                   \
     if (l->count == l->capacity) {                                                     \
@@ -75,18 +77,6 @@
       if (l->items[i].unique_player_index == unique_player_index) return true;         \
     return false;                                                                      \
   }
-
-typedef struct {
-  UncommittedStroke* uncommitted_stroke_ptr;
-} UncommittedStrokeContainer;
-
-typedef struct {
-  uint32_t stroke_index;
-  UncommittedStroke* uncommitted_stroke_link;
-} StrokeContainer;
-
-DECLARE_LIST(UCS, UncommittedStrokeContainer)
-DECLARE_LIST(S, StrokeContainer)
 
 // // Iteration
 // for (int i = 0; i < l->count; i++) {

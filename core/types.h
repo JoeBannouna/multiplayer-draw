@@ -116,6 +116,20 @@ typedef struct {
 DECLARE_LIST(UCS, UncommittedStrokeContainer)
 DECLARE_LIST(S, StrokeContainer)
 
+typedef struct USQMap {
+  int size;
+  int capacity;
+  uint16_t* players;
+  UncommittedStroke** strokes;
+} USQMap;
+
+typedef struct SMMap {
+  int size;
+  int capacity;
+  uint16_t* players;
+  int32_t* stroke_indexes;
+} SMMap;
+
 typedef struct {
   // an array of pointers to uncommittedStroke objects in fragmented memory
   UncommittedStroke** array;
@@ -125,6 +139,7 @@ typedef struct {
   uint16_t len;       // 2 bytes
   uint16_t begin;     // 2 bytes
   UCSList active_strokes_list;
+  USQMap starting_refs;
 } UncommittedStrokesQueue;
 
 // manages strokes for a single layer in an art work
@@ -140,6 +155,7 @@ typedef struct {
   uint32_t strokes_len;       // 4 bytes
   uint32_t points_len;        // 4 bytes
   // uint16_t* last_stroke_index_for_players;
+  SMMap starting_refs;
   SList active_strokes_list;
 } StrokeManager;
 

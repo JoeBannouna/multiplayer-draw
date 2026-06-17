@@ -1,3 +1,4 @@
+
 #include "uncommitted_strokes_queue.h"
 
 #include <stdint.h>
@@ -5,6 +6,7 @@
 #include <stdlib.h>
 
 #include "dynamic_arr.h"
+#include "playersmap.h"
 #include "stroke_manager.h"
 #include "types.h"
 
@@ -21,9 +23,11 @@ void USQ_initalize(UncommittedStrokesQueue* q, uint16_t capacity) {
   if (q->array == NULL) {
     printf("UncommittedStrokesQueue malloc failed!\n");
     exit(1);
-  } //else printf("Allocated q of total array size %ld bytes\n", capacity * sizeof(MoveAction));
+  }  // else printf("Allocated q of total array size %ld bytes\n", capacity * sizeof(MoveAction));
 
   q->capacity = capacity;
+
+  USQM_init(&q->starting_refs);
 }
 
 void USQ_grow(UncommittedStrokesQueue* q) {
@@ -40,49 +44,30 @@ void USQ_grow(UncommittedStrokesQueue* q) {
   q->capacity = new_cap;
 }
 
-void USQ_dequeue(StrokeManager* stroke_manager, UncommittedStrokesQueue* q, UncommittedStroke* ucs_ptr) {
+void USQ_dequeue(
+    StrokeManager* stroke_manager, UncommittedStrokesQueue* q, UncommittedStroke* ucs_ptr
+) {
+  printf("%p\n", stroke_manager);
+
   uint16_t unique_player_index = ucs_ptr->unique_player_index;
-  // UCSEntry* entry_ptr = UCSList_find_entry(&q->active_strokes_list, unique_player_index);
 
-  SEntry* SM_entry_ptr =
-      SList_find_entry(&stroke_manager->active_strokes_list, unique_player_index);
+  UncommittedStroke* starting_point = USQM_get(&q->starting_refs, unique_player_index);
+  printf("%p is the starting point\n", starting_point);
 
-  bool SM_entry_exists = SM_entry_ptr != NULL;
+  if (starting_point == ucs_ptr) {
+    USQM_set(&q->starting_refs, unique_player_index, starting_point->next);
 
-  if (SM_entry_exists) {
-    bool SM_entry_points_to_UCS = SM_entry_ptr->data.uncommitted_stroke_link == ucs_ptr;
-
-    if (SM_entry_points_to_UCS) {
-      ucs_ptr->stroke.previous_stroke_index = SM_entry_ptr->data.stroke_index;
-      int32_t index = SM_add_uncommitted_stroke(stroke_manager, ucs_ptr);
-      stroke_manager->strokes[SM_entry_ptr->data.stroke_index].next_stroke_index = index;
-
-      SEntry updated_SM_entry = (SEntry){
-          .unique_player_index = unique_player_index,
-          .data = (StrokeContainer){.stroke_index = index, .uncommitted_stroke_link = ucs_ptr->next}
-      };
-      SList_update_entry(&stroke_manager->active_strokes_list, &updated_SM_entry);
-    } else {
-      // discard it...
-    }
+    SM_recieve_stroke(stroke_manager, unique_player_index, ucs_ptr);
   } else {
-    ucs_ptr->stroke.previous_stroke_index = UINT16_MAX;
-    int32_t index = SM_add_uncommitted_stroke(stroke_manager, ucs_ptr);
-
-    SEntry updated_SM_entry = (SEntry){
-        .unique_player_index = unique_player_index,
-        .data = (StrokeContainer){.stroke_index = index, .uncommitted_stroke_link = ucs_ptr->next}
-    };
-    SList_add_entry(&stroke_manager->active_strokes_list, &updated_SM_entry);
+    printf("Discarding a usesless UCS\n");
+    // discard it...
   }
 
-  // must destroy the UCSEntry if it exists for this UCS... 
-  // or rather update it to point to the next UCS in the path??
-  UCSEntry *ucs_entry = UCSList_find_entry(&q->active_strokes_list, unique_player_index);
-  if (ucs_entry != NULL) {
-    UCSList_remove_entry(&q->active_strokes_list, unique_player_index);
-  }
+  // must destroy the UCSEntry if it exists for this UCS...
+  UCSEntry* ucs_entry = UCSList_find_entry(&q->active_strokes_list, unique_player_index);
+  if (ucs_entry != NULL) { UCSList_remove_entry(&q->active_strokes_list, unique_player_index); }
 
+  // free the memory
   free(ucs_ptr->points);
   free(ucs_ptr);
 }
@@ -221,7 +206,8 @@ void USQ_drain_old(UncommittedStrokesQueue* q, StrokeManager* stroke_manager) {
 UncommittedStroke* USQ_enqueue(
     UncommittedStrokesQueue* q, Stroke stroke, int16_t unique_player_index, StrokeManager* manager
 ) {
-  // returns the index of the stroke??
+  printf("%p\n", manager);  // just to make the compiler happy for now... TODO: remove this
+
   if (q->len == q->capacity) { USQ_grow(q); }
 
   // Find the next available slot using wrap-around
@@ -237,6 +223,7 @@ UncommittedStroke* USQ_enqueue(
     exit(1);
   }
 
+  // ALLOCATES STROKE
   UncommittedStroke* new_ucs_ptr = malloc(sizeof(UncommittedStroke));
   new_ucs_ptr->stroke = stroke;
   uint32_t points_capacity = 32;
@@ -246,6 +233,7 @@ UncommittedStroke* USQ_enqueue(
 
   // TODO: need to do malloc NULL check here
 
+  // PUTS STROKE IN QUEUE
   q->array[target_index] = new_ucs_ptr;
   q->len++;
 
@@ -253,43 +241,31 @@ UncommittedStroke* USQ_enqueue(
 
   // TODO: it needs to link to the previos active stroke ..
   // and have the previous stroke link to it
-  UCSEntry* old_ucs_entry_ptr = UCSList_find_entry(&q->active_strokes_list, unique_player_index);
-  bool old_ucs_entry_exists = old_ucs_entry_ptr != NULL;
+  UCSEntry* entry = UCSList_find_entry(&q->active_strokes_list, unique_player_index);
+  bool entry_exists = entry != NULL;
 
   UCSEntry new_entry = (UCSEntry){
       .unique_player_index = unique_player_index,
       .data = (UncommittedStrokeContainer){.uncommitted_stroke_ptr = new_ucs_ptr}
   };
 
-  if (old_ucs_entry_exists) {
-    // do to SM... just update the UCS Entry normally
-    old_ucs_entry_ptr->data.uncommitted_stroke_ptr->next = new_ucs_ptr;
-    new_ucs_ptr->prev = old_ucs_entry_ptr->data.uncommitted_stroke_ptr;
+  if (entry_exists) {
+    entry->data.uncommitted_stroke_ptr->next = new_ucs_ptr;
+
+    new_ucs_ptr->prev = entry->data.uncommitted_stroke_ptr;
     new_ucs_ptr->next = NULL;
+
     UCSList_update_entry(&q->active_strokes_list, &new_entry);
   } else {
-    // first, add/create the UCS entry
-    UCSList_add_entry(&q->active_strokes_list, &new_entry);
+    // set startingPoint(pid) reference to new_UCS
+    USQM_set(&q->starting_refs, unique_player_index, new_ucs_ptr);
+    printf("Set the starting point to be %p\n", USQM_get(&q->starting_refs, unique_player_index));
+
     new_ucs_ptr->prev = NULL;
     new_ucs_ptr->next = NULL;
 
-    SEntry* SM_entry = SList_find_entry(&manager->active_strokes_list, unique_player_index);
-    bool SM_entry_exists = SM_entry != NULL;
-    if (SM_entry_exists) {
-      Stroke* SM_entry_stroke = &manager->strokes[SM_entry->data.stroke_index];
-      bool beginning_of_path = SM_entry_stroke->previous_stroke_index == UINT16_MAX;
-
-      if (beginning_of_path && SM_entry_stroke->undo == true) {
-        // delete the entry!
-        SList_remove_entry(&manager->active_strokes_list, unique_player_index);
-      } else {
-        // make the SEntry point to the current UCS
-        SM_entry->data.uncommitted_stroke_link = new_ucs_ptr;
-      }
-    } else {
-      // an entry for SM does NOT exist
-      // do nothing..
-    }
+    // create an entry
+    UCSList_add_entry(&q->active_strokes_list, &new_entry);
   }
   new_ucs_ptr->unique_player_index = unique_player_index;
 
@@ -333,39 +309,33 @@ void USQ_destroy(UncommittedStrokesQueue* q) {
   }
 
   free(q->array);
+
+  USQM_destroy(&q->starting_refs);
 }
 
 void USQ_undo_stroke(
     UncommittedStrokesQueue* q, StrokeManager* manager, uint16_t unique_player_index
 ) {
-  UCSEntry* active_uncommitted_stroke_entry =
-      UCSList_find_entry(&q->active_strokes_list, unique_player_index);
+  UCSEntry* ucs_entry = UCSList_find_entry(&q->active_strokes_list, unique_player_index);
 
-  bool entry_exists = active_uncommitted_stroke_entry != NULL;
-  UncommittedStroke* ucs_ptr =
-      entry_exists ? active_uncommitted_stroke_entry->data.uncommitted_stroke_ptr : NULL;
-  bool beginning_of_path = entry_exists ? ucs_ptr->prev == NULL : false;
+  bool entry_exists = ucs_entry != NULL;
+
+  UncommittedStroke* ucs_ptr = entry_exists ? ucs_entry->data.uncommitted_stroke_ptr : NULL;
 
   if (entry_exists) {
-    if (beginning_of_path) {
-      if (active_uncommitted_stroke_entry->data.uncommitted_stroke_ptr->stroke.undo == false) {
-        active_uncommitted_stroke_entry->data.uncommitted_stroke_ptr->stroke.undo = true;
-      } else {
-        // Call SM_undo
-        printf("Beginning of UCS path and undo == true, resorting to the stroke manager\n");
-        SM_undo_stroke(manager, unique_player_index);
-      }
-    } else {
-      // set the for current active stroke undo=true
-      active_uncommitted_stroke_entry->data.uncommitted_stroke_ptr->stroke.undo = true;
+    ucs_entry->data.uncommitted_stroke_ptr->stroke.undo = true;
 
-      // update the entry content to the UCS before it
+    printf("An entry exists\n");
+    bool beginning_of_path = entry_exists ? ucs_ptr->prev == NULL : false;
+
+    if (beginning_of_path) {
+      UCSList_remove_entry(&q->active_strokes_list, unique_player_index);
+    } else {
       printf("Pointing it to the one previous to it\n");
       UCSEntry updated_entry = {
           .unique_player_index = unique_player_index,
           .data = (UncommittedStrokeContainer){
-              .uncommitted_stroke_ptr =
-                  active_uncommitted_stroke_entry->data.uncommitted_stroke_ptr->prev
+              .uncommitted_stroke_ptr = ucs_entry->data.uncommitted_stroke_ptr->prev
           }
       };
       UCSList_update_entry(&q->active_strokes_list, &updated_entry);
@@ -375,8 +345,6 @@ void USQ_undo_stroke(
     printf("Found no entries in UCS, resorting to the stroke manager\n");
     SM_undo_stroke(manager, unique_player_index);
   }
-
-  // USQ_print_refs(q, manager, unique_player_index);
 }
 
 void USQ_redo_stroke(
@@ -384,21 +352,17 @@ void USQ_redo_stroke(
 ) {
   // TODO: Remove this and remove manager from func signature
   printf("%p\n", manager);
-  UCSEntry* active_uncommitted_stroke_entry =
-      UCSList_find_entry(&q->active_strokes_list, unique_player_index);
 
-  bool entry_exists = active_uncommitted_stroke_entry != NULL;
-  UncommittedStroke* ucs_ptr =
-      entry_exists ? active_uncommitted_stroke_entry->data.uncommitted_stroke_ptr : NULL;
-  bool end_of_path = entry_exists ? ucs_ptr->next == NULL : false;
-  bool beginning_of_path = entry_exists ? ucs_ptr->prev == NULL : false;
+  UCSEntry* ucs_entry = UCSList_find_entry(&q->active_strokes_list, unique_player_index);
+
+  bool entry_exists = ucs_entry != NULL;
+
+  UncommittedStroke* ucs_ptr = entry_exists ? ucs_entry->data.uncommitted_stroke_ptr : NULL;
 
   if (entry_exists) {
-    if (end_of_path) {
-      // do nothing
-    } else if (beginning_of_path && ucs_ptr->stroke.undo == true) {
-      ucs_ptr->stroke.undo = false;
-    } else {
+    bool end_of_path = entry_exists ? ucs_ptr->next == NULL : false;
+
+    if (!end_of_path) {
       ucs_ptr->next->stroke.undo = false;
 
       UCSEntry updated_entry = {
@@ -408,6 +372,16 @@ void USQ_redo_stroke(
       UCSList_update_entry(&q->active_strokes_list, &updated_entry);
     }
   } else {
-    // do nothing
+    UncommittedStroke* starting_stroke = USQM_get(&q->starting_refs, unique_player_index);
+
+    if (starting_stroke != NULL) {
+      starting_stroke->stroke.undo = false;
+
+      UCSEntry updated_entry = {
+          .unique_player_index = unique_player_index,
+          .data = (UncommittedStrokeContainer){.uncommitted_stroke_ptr = starting_stroke}
+      };
+      UCSList_add_entry(&q->active_strokes_list, &updated_entry);
+    }
   }
 }

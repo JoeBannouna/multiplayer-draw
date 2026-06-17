@@ -67,7 +67,7 @@ P1: redo()  # does nothing
 P1: startStroke()
 P1: endStroke()
 P1: undo()
-P1: redo()  # does nothing
+P1: redo()
 P1: undo()
 P1: undo()  # does nothing
 P1: redo()

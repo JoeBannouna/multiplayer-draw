@@ -20,6 +20,15 @@ cmake --build build
 ```
 This will make both the client and server executables.
 
+# Testing
+```bash
+# Runs all tests
+cmake --build build && ./build/test
+
+# Runs specific test modules
+cmake --build build && ./build/test startingpoints history
+```
+
 # Security notice
 This is just a practice project.
 Due to the low-level nature of C, I advice you not to trust this code in a production environment, or run it at your own risk.
@@ -83,3 +92,10 @@ Due to the low-level nature of C, I advice you not to trust this code in a produ
     ├── server_data.h
     └── state.c
 ```
+
+# Inspiring projects
+- https://github.com/drawpile/Drawpile
+- https://wbo.ophir.dev/
+- https://magma.com/
+- https://tldraw.dev/
+- And of course can't forget https://flockmod.com/

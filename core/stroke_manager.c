@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "playersmap.h"
 #include "types.h"
 #include "uncommitted_strokes_queue.h"
 
@@ -39,13 +40,15 @@ void SM_initalize(StrokeManager* manager, uint32_t initial_points_capacity) {
   if (manager->points == NULL) {
     printf("Strokes manager malloc failed!\n");
     exit(1);
-  } 
+  }
 
- //  else
- //    printf(
- //        "Allocated stroke points of total array size %ld bytes\n",
- //        manager->points_capacity * sizeof(StrokePoint)
- //    );
+  SMM_init(&manager->starting_refs);
+
+  //  else
+  //    printf(
+  //        "Allocated stroke points of total array size %ld bytes\n",
+  //        manager->points_capacity * sizeof(StrokePoint)
+  //    );
 }
 
 void double_strokes_capacity(StrokeManager* manager) {
@@ -83,6 +86,7 @@ void SM_destroy(StrokeManager* manager) {
   free(manager->strokes);
   free(manager->points);
   SList_destroy(&manager->active_strokes_list);
+  SMM_destroy(&manager->starting_refs);
 }
 
 bool SM_is_empty(StrokeManager* manager) { return manager->strokes_len == 0; }
@@ -90,28 +94,17 @@ bool SM_is_empty(StrokeManager* manager) { return manager->strokes_len == 0; }
 void SM_undo_stroke(StrokeManager* manager, uint16_t unique_player_index) {
   SEntry* entry = SList_find_entry(&manager->active_strokes_list, unique_player_index);
 
-  bool entry_exists = entry != NULL;
-  Stroke* entry_stroke = entry_exists ? &manager->strokes[entry->data.stroke_index] : NULL;
-  bool beginning_of_path = entry_exists ? entry_stroke->previous_stroke_index == UINT16_MAX : false;
+  if (entry != NULL) {
+    manager->strokes[entry->data.stroke_index].undo = true;
 
-  if (entry_exists) {
-    if (beginning_of_path) {
-      if (manager->strokes[entry->data.stroke_index].undo == false) {
-        manager->strokes[entry->data.stroke_index].undo = true;
-      } else {
-        // do nothing
-      }
+    uint16_t prev_index = manager->strokes[entry->data.stroke_index].previous_stroke_index;
+
+    if (prev_index == UINT16_MAX) {
+      printf("prev_index == NULL, destroying the entry\n");
+      SList_remove_entry(&manager->active_strokes_list, unique_player_index);
     } else {
-      manager->strokes[entry->data.stroke_index].undo = true;
-
-      SEntry updated_entry = (SEntry){
-          .unique_player_index = unique_player_index,
-          .data = (StrokeContainer){
-              .stroke_index = manager->strokes[entry->data.stroke_index].previous_stroke_index,
-              .uncommitted_stroke_link = entry->data.uncommitted_stroke_link
-          }
-      };
-      SList_update_entry(&manager->active_strokes_list, &updated_entry);
+      printf("prev_index is valid, pointing entry to prev stroke\n");
+      entry->data.stroke_index = prev_index;
     }
   }
 }
@@ -124,36 +117,32 @@ void SM_redo_stroke(
 ) {
   SEntry* entry = SList_find_entry(&manager->active_strokes_list, unique_player_index);
 
-  bool entry_exists = entry != NULL;
-
-  Stroke* entry_stroke = entry_exists ? &manager->strokes[entry->data.stroke_index] : NULL;
-
-  bool beginning_of_path = entry_exists ? entry_stroke->previous_stroke_index == UINT16_MAX : false;
-  bool end_of_path = entry_exists ? entry_stroke->next_stroke_index == UINT16_MAX : false;
-
-  if (entry_exists) {
-    if (end_of_path) {
+  if (entry == NULL) {
+    int32_t starting_index = SMM_get(&manager->starting_refs, unique_player_index);
+    if (starting_index == -1) {
       USQ_redo_stroke(usq, manager, unique_player_index);
-    } else if (beginning_of_path && entry_stroke->undo == true) {
-      entry_stroke->undo = false;
     } else {
-      // update entry content to the stroke next in path
-      SEntry updated_entry = (SEntry){
+      SEntry added_entry = (SEntry){
           .unique_player_index = unique_player_index,
           .data = (StrokeContainer){
-              .stroke_index = entry_stroke->next_stroke_index,
-              .uncommitted_stroke_link = entry->data.uncommitted_stroke_link
+              .stroke_index = starting_index,
+              .uncommitted_stroke_link = NULL,
           }
       };
-      SList_update_entry(&manager->active_strokes_list, &updated_entry);
+      SList_add_entry(&manager->active_strokes_list, &added_entry);
 
-      manager->strokes[updated_entry.data.stroke_index].undo = false;
+      manager->strokes[starting_index].undo = false;
     }
   } else {
-    USQ_redo_stroke(usq, manager, unique_player_index);
-  }
+    uint16_t next_index = manager->strokes[entry->data.stroke_index].next_stroke_index;
 
-  // USQ_print_refs(usq, manager, unique_player_index);
+    if (next_index == UINT16_MAX) {
+      USQ_redo_stroke(usq, manager, unique_player_index);
+    } else {
+      entry->data.stroke_index = next_index;
+      manager->strokes[next_index].undo = false;
+    }
+  }
 }
 
 int32_t SM_add_uncommitted_stroke(
@@ -207,5 +196,29 @@ void SM_point_active_stroke_to(
     // };
     // SList_add_entry(&manager->active_strokes_list, &new_entry);
     printf("DOING NOTHING \n");
+  }
+}
+
+void SM_recieve_stroke(StrokeManager* manager, uint16_t player_index, UncommittedStroke* ucs) {
+  int32_t index = SM_add_uncommitted_stroke(manager, ucs);
+
+  SEntry* entry = SList_find_entry(&manager->active_strokes_list, player_index);
+
+  if (entry != NULL) {
+    manager->strokes[index].previous_stroke_index = entry->data.stroke_index;
+    manager->strokes[entry->data.stroke_index].next_stroke_index = index;
+
+    entry->data.stroke_index = index;
+  } else {
+    SEntry added_entry = (SEntry){
+        .unique_player_index = player_index,
+        .data = (StrokeContainer){
+            .stroke_index = index,
+            .uncommitted_stroke_link = NULL,
+        }
+    };
+    SList_add_entry(&manager->active_strokes_list, &added_entry);
+
+    SMM_set(&manager->starting_refs, player_index, index);
   }
 }

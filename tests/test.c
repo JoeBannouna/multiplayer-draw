@@ -1,27 +1,27 @@
+// ------------- HOW TO ADD A TEST -------------
+//
+// 1. Copy test structure from a file like "history.c"
+// 2. Add #include "test1.c" where test1 is your new test
+// 3. In main() -> addFuncMapping("test1", test1);
+//
+// - - - - - - - - - - - - - - - - - - - - - - -
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../core/colors.h"
+#include "history.c"
+#include "startingpoints.c"
 
-// 2. The "Stringification" helper macros
-#define STRINGIFY_INTERNAL(x) #x
-#define STRINGIFY(x) STRINGIFY_INTERNAL(x)
-
-// 3. Define X to glue the name to '.c' and stringify it
-#define X(name) STRINGIFY(name.c)
-
-// 4. Include the list
-#include MODULES_LIST
-
-// 5. Clean up
-#undef X
+#define TESTS_CAPACITY_NUM 100
 
 typedef bool (*TestFunction_t)(void);
 
 struct TestFuncsMap {
   char** func_names;
   TestFunction_t* funcs;
+  bool* funcs_successes;
   int len;
 };
 
@@ -47,24 +47,25 @@ int findFuncMappingIndex(const char* name) {
 int main(int argc, char* argv[]) {
   printf("---------------------------\nRUNNING TESTS\n");
 
-  map.func_names = malloc(100 * sizeof(char*));
-  map.funcs = malloc(100 * sizeof(TestFunction_t));
+  map.func_names = malloc(TESTS_CAPACITY_NUM * sizeof(char*));
+  map.funcs = malloc(TESTS_CAPACITY_NUM * sizeof(TestFunction_t));
+  map.funcs_successes = malloc(TESTS_CAPACITY_NUM * sizeof(bool));
+  memset(map.funcs_successes, false, TESTS_CAPACITY_NUM * sizeof(bool));
   map.len = 0;
 
-// 3. The "Loop" for registering the mappings
-// #name turns the token into a string literal ("history")
-// name passes the function pointer directly (history)
-#define X(name) addFuncMapping(#name, name);
-  MODULES_LIST
-#undef X
-  // addFuncMapping("history", history);
+  // 3. The "Loop" for registering the mappings
+  // #name turns the token into a string literal ("history")
+  // name passes the function pointer directly (history)
+
+  addFuncMapping("history", history);
+  addFuncMapping("startingpoints", startingpoints);
   // addFuncMapping("other_test_module", other_test_module);
 
   if (argc == 1) {
     // run all tests
     for (int i = 0; i < map.len; i++) {
       printf(ANSI_COLOR_YELLOW "\nTesting '%s' module\n" ANSI_COLOR_RESET, map.func_names[i]);
-      map.funcs[i]();
+      map.funcs_successes[i] = map.funcs[i]();
     }
   } else {
     // run specific tests
@@ -74,13 +75,22 @@ int main(int argc, char* argv[]) {
         printf(ANSI_COLOR_RED "Could not find module '%s'\n" ANSI_COLOR_RESET, argv[i]);
       else {
         printf(ANSI_COLOR_YELLOW "\nTesting '%s' module\n" ANSI_COLOR_RESET, map.func_names[index]);
-        map.funcs[index]();
+        map.funcs_successes[index] = map.funcs[index]();
       }
     }
   }
 
-  for (int i = 0; i < map.len; i++) { free(map.func_names[i]); }
+  for (int i = 0; i < map.len; i++) {
+    char passed[] = "passed";
+    char failed[] = "failed";
+    char* status = (map.funcs_successes[i] ? passed : failed);
+
+    printf("Module %d %s\n", i + 1, status);
+
+    free(map.func_names[i]);
+  }
   free(map.func_names);
+  free(map.funcs_successes);
   free(map.funcs);
 
   return 0;

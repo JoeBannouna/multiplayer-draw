@@ -14,9 +14,7 @@ typedef struct {
 
 typedef struct {
   SMStroke* all;
-  //  SMStroke* active_path_strokes;
   uint32_t len;
-  //  uint32_t active_path_strokes_len;
 } SMStrokes;
 
 typedef struct {
@@ -28,9 +26,7 @@ typedef struct {
 
 typedef struct {
   USQStroke* all;
-  //  USQStroke* active_path_strokes;
   uint32_t len;
-  //  uint32_t active_path_strokes_len;
 } USQStrokes;
 
 typedef struct {
@@ -39,25 +35,14 @@ typedef struct {
   uint32_t capacity;
 } HMState;
 
-struct PlayerIndexNode {
-  uint16_t player_index;
-  struct PlayerIndexNode* next;
-};
-
-typedef struct PlayerIndexNode PlayerIndexNode;
-
 typedef struct {
   StrokeManager stroke_manager;
   UncommittedStrokesQueue ucs_queue;
   HMState hm_state;
-  PlayerIndexNode* players_list;
 } HistoryManager;
 
 void HM_init(HistoryManager* hm);
 void HM_destroy(HistoryManager* hm);
-
-void HM_add_player_index(HistoryManager* hm, uint16_t player_index);
-void HM_remove_player_index(HistoryManager* hm, uint16_t player_index);
 
 void HM_undo(HistoryManager* hm, uint16_t player_index);
 void HM_redo(HistoryManager* hm, uint16_t player_index);
@@ -66,6 +51,8 @@ UncommittedStroke* HM_start_stroke(HistoryManager* hm, uint16_t player_index);
 void HM_add_points(UncommittedStroke* ucs_ptr, StrokePoint* points, int points_num);
 void HM_end_stroke(HistoryManager* hm, UncommittedStroke** ucs_ptr);
 
-void HM_state_destroy(HMState* state);
+void HM_getAllState(HistoryManager* hm);
+void HM_print_state(HistoryManager* hm, int mask_flag);
+void HM_print_refs(UncommittedStrokesQueue* q, StrokeManager* manager, int16_t unique_player_index);
 
 #endif

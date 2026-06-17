@@ -11,70 +11,16 @@ void HM_init(HistoryManager* hm) {
   SM_initalize(&hm->stroke_manager, 128);
   USQ_initalize(&hm->ucs_queue, 32);
 
-  hm->players_list = NULL;
-
   hm->hm_state.sm_strokes.all = NULL;
-  //  hm->hm_state.sm_strokes.active_path_strokes = NULL;
   hm->hm_state.usq_strokes.all = NULL;
-  //  hm->hm_state.usq_strokes.active_path_strokes = NULL;
 }
 void HM_destroy(HistoryManager* hm) {
   SM_destroy(&hm->stroke_manager);
   USQ_destroy(&hm->ucs_queue);
-  HM_state_destroy(&hm->hm_state);
 
-  PlayerIndexNode* curr = hm->players_list;
-
-  while (curr != NULL) {
-    PlayerIndexNode* temp = curr;
-    curr = curr->next;
-    free(temp);
-  }
-}
-
-void HM_add_player_index(HistoryManager* hm, uint16_t player_index) {
-  PlayerIndexNode* temp = malloc(sizeof(PlayerIndexNode));
-  PlayerIndexNode* curr = temp;
-  curr->next = hm->players_list;
-
-  while (curr != NULL) {
-    if (curr->next == NULL) break;
-    else curr = curr->next;
-  }
-
-  curr->next = malloc(sizeof(PlayerIndexNode));
-  if (curr == temp) hm->players_list = curr->next;
-  curr->next->next = NULL;
-  curr->next->player_index = player_index;
-
-  free(temp);
-}
-void HM_remove_player_index(HistoryManager* hm, uint16_t player_index) {
-  PlayerIndexNode* temp = malloc(sizeof(PlayerIndexNode));
-  PlayerIndexNode* curr = temp;
-  curr->next = hm->players_list;
-
-  bool found = false;
-
-  while (curr->next != NULL) {
-    if (curr->next->player_index == player_index) {
-      found = true;
-      break;
-    }
-    curr = curr->next;
-  }
-
-  if (found) {
-    PlayerIndexNode* to_be_deleted = curr->next;
-    if (curr->next->next != NULL) {
-      curr->next = curr->next->next;
-    } else {
-      curr->next = NULL;
-    }
-    free(to_be_deleted);
-  }
-
-  free(temp);
+  // destroy the state holding all strokes from HM_getAllState()
+  if (hm->hm_state.sm_strokes.all != NULL) free(hm->hm_state.sm_strokes.all);
+  if (hm->hm_state.usq_strokes.all != NULL) free(hm->hm_state.usq_strokes.all);
 }
 
 void HM_undo(HistoryManager* hm, uint16_t player_index) {
@@ -109,14 +55,6 @@ void HM_end_stroke(HistoryManager* hm, UncommittedStroke** ucs_ptr) {
   if (drained_strokes > 0) *ucs_ptr = NULL;
 }
 
-void HM_state_destroy(HMState* state) {
-  free(state->sm_strokes.all);
-  //  free(state->sm_strokes.active_path_strokes);
-
-  free(state->usq_strokes.all);
-  //  free(state->usq_strokes.active_path_strokes);
-}
-
 int HM_find_index(UncommittedStrokesQueue* q, UncommittedStroke* target) {
   for (int i = 0; i < q->len; i++) {
     UncommittedStroke* curr = q->array[(q->begin + i) % q->capacity];
@@ -126,17 +64,6 @@ int HM_find_index(UncommittedStrokesQueue* q, UncommittedStroke* target) {
 }
 
 void HM_getAllState(HistoryManager* hm) {
-  // PlayerIndexNode* curr = hm->players_list;
-  // int player_len = 0;
-  // while (curr != NULL) {
-  //   // stuff???
-  //   player_len++;
-
-  //   curr = curr->next;
-  // }
-  //
-  //
-
   if (hm->hm_state.sm_strokes.all != NULL) free(hm->hm_state.sm_strokes.all);
   hm->hm_state.sm_strokes.all = malloc(sizeof(SMStroke) * hm->stroke_manager.strokes_len);
   hm->hm_state.sm_strokes.len = hm->stroke_manager.strokes_len;
@@ -157,21 +84,8 @@ void HM_getAllState(HistoryManager* hm) {
       }
     }
 
-    // SEntry* entry = SList_find_entry(&hm->stroke_manager.active_strokes_list);
-    // bool active = entry != NULL && i == entry->data.stroke_index;
-
     hm->hm_state.sm_strokes.all[i] =
         (SMStroke){.stroke = curr, .active = active, .player_index = player_index, .identifier = i};
-
-    // if (curr.previous_stroke_index == UINT16_MAX) printf("NULL <- ");
-    // else printf("%d <- ", curr.previous_stroke_index);
-
-    // printf("%d", i);
-
-    // if (curr.next_stroke_index == UINT16_MAX) printf(" -> NULL");
-    // else printf(" -> %d", curr.next_stroke_index);
-
-    //    printf("\n");
   }
 
   // All USQ strokes
@@ -194,28 +108,8 @@ void HM_getAllState(HistoryManager* hm) {
       }
     }
 
-    //    UCSEntry* entry = UCSList_find_entry(&q->active_strokes_list, player_index);
-    //    bool active = entry != NULL && curr == entry->data.uncommitted_stroke_ptr;
-
     hm->hm_state.usq_strokes.all[i] =
         (USQStroke){.ucs = curr, .active = active, .player_index = player_index, .identifier = i};
-
-    //   if (active) printf(GREEN);
-
-    //   // for printing the player index
-    //   // printf("[%d] ", unique_player_index);
-
-    //   if (curr->prev == NULL) printf("NULL <- ");
-    //   else printf("%d <- ", HM_find_index(q, curr->prev));
-
-    //   printf("%d", i);
-
-    //   if (curr->next == NULL) printf(" -> NULL");
-    //   else printf(" -> %d", HM_find_index(q, curr->next));
-
-    //   if (active) printf(RESET);
-
-    //   printf("\n");
   }
 
   // All SM Entries
@@ -288,6 +182,8 @@ void HM_print_state(HistoryManager* hm, int mask_flag) {
       );
     }
   }
+
+  printf("\n");
 }
 
 #define RED "\x1b[31m"

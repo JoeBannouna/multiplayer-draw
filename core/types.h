@@ -1,11 +1,10 @@
 #ifndef TYPES_H
 #define TYPES_H
 
-#include "dynamic_arr.h"
+#include "dynamic_entry_list.h"
 #include <stdbool.h>
 #include <stdint.h>
 #include <pthread.h>
-#include <stdio.h>
 
 typedef enum : uint16_t {
   MOVE_ACTION,
@@ -104,17 +103,8 @@ struct UncommittedStroke {
   bool finished;
 };
 
-typedef struct {
-  UncommittedStroke* uncommitted_stroke_ptr;
-} UncommittedStrokeContainer;
-
-typedef struct {
-  uint32_t stroke_index;
-  UncommittedStroke* uncommitted_stroke_link;
-} StrokeContainer;
-
-DECLARE_LIST(UCS, UncommittedStrokeContainer)
-DECLARE_LIST(S, StrokeContainer)
+DECLARE_LIST(UCS, UncommittedStroke*)
+DECLARE_LIST(S, uint32_t)
 
 typedef struct USQMap {
   int size;
@@ -154,7 +144,6 @@ typedef struct {
   uint32_t points_capacity;   // 4 bytes
   uint32_t strokes_len;       // 4 bytes
   uint32_t points_len;        // 4 bytes
-  // uint16_t* last_stroke_index_for_players;
   SMMap starting_refs;
   SList active_strokes_list;
 } StrokeManager;

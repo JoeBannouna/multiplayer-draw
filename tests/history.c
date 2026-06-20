@@ -15,7 +15,6 @@
 #include <stdint.h>
 #include <stdlib.h>
 
-#include "../core/colors.h"
 #include "../core/history_manager.c"
 #include "../core/history_manager.h"
 #include "../core/stroke_manager.c"
@@ -76,7 +75,7 @@ bool createUnfinishedStroke(void) {
   SEPARATOR
 
   ASSERT(hm_ucs_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_ucs_entries.items[0].data.uncommitted_stroke_ptr == stroke1);
+  ASSERT(hm_ucs_entries.items[0].data == stroke1);
   SEPARATOR
 
   // check if the ucs has the correct properties
@@ -143,8 +142,7 @@ bool createFinishedStrokeForSinglePlayer(void) {
   SEPARATOR
 
   ASSERT(hm_stroke_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_stroke_entries.items[0].data.stroke_index == 0);
-  ASSERT(hm_stroke_entries.items[0].data.uncommitted_stroke_link == NULL);
+  ASSERT(hm_stroke_entries.items[0].data == 0);
   SEPARATOR
 
   //  HM_print_state(&history_manager, HM_ALL_STATE);
@@ -211,11 +209,11 @@ bool createFinishedThenUnfinishedStrokesForSinglePlayer(void) {
   SEPARATOR
 
   ASSERT(hm_ucs_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_ucs_entries.items[0].data.uncommitted_stroke_ptr == stroke2);
+  ASSERT(hm_ucs_entries.items[0].data == stroke2);
   SEPARATOR
 
   ASSERT(hm_stroke_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_stroke_entries.items[0].data.stroke_index == 0);
+  ASSERT(hm_stroke_entries.items[0].data == 0);
   SEPARATOR
 
   //  HM_print_state(&history_manager, HM_ALL_STATE);
@@ -274,7 +272,7 @@ bool createTwoFinishedStrokesForSinglePlayer(void) {
   SEPARATOR
 
   ASSERT(hm_stroke_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_stroke_entries.items[0].data.stroke_index == 1);
+  ASSERT(hm_stroke_entries.items[0].data == 1);
   SEPARATOR
 
   HM_destroy(&history_manager);
@@ -421,7 +419,7 @@ bool undoRedoWithStrokeManagerHistorySinglePlayer(void) {
   SEPARATOR
 
   ASSERT(hm_stroke_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_stroke_entries.items[0].data.stroke_index == 0);
+  ASSERT(hm_stroke_entries.items[0].data == 0);
   SEPARATOR
 
   HM_destroy(&history_manager);
@@ -487,7 +485,7 @@ bool case4History(void) {
   SEPARATOR
 
   ASSERT(hm_stroke_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_stroke_entries.items[0].data.stroke_index == 0);
+  ASSERT(hm_stroke_entries.items[0].data == 0);
   SEPARATOR
 
   TITLE("UNDO THEN UNDO");
@@ -515,7 +513,7 @@ bool case4History(void) {
   SEPARATOR
 
   ASSERT(hm_stroke_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_stroke_entries.items[0].data.stroke_index == 0);
+  ASSERT(hm_stroke_entries.items[0].data == 0);
   SEPARATOR
 
   HM_redo(&history_manager, player_index);
@@ -542,7 +540,7 @@ bool case4History(void) {
   SEPARATOR
 
   ASSERT(hm_stroke_entries.items[0].unique_player_index == player_index);
-  ASSERT(hm_stroke_entries.items[0].data.stroke_index == 0);
+  ASSERT(hm_stroke_entries.items[0].data == 0);
   SEPARATOR
 
   HM_destroy(&history_manager);

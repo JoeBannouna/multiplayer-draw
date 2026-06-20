@@ -61,6 +61,7 @@ Due to the low-level nature of C, I advice you not to trust this code in a produ
 ├── CMakeLists.txt
 ├── README.md
 ├── UNDO-REDO.md
+├── WORKLOG.md
 ├── assets
 │   └── blackbuck.bmp
 ├── client
@@ -72,25 +73,31 @@ Due to the low-level nature of C, I advice you not to trust this code in a produ
 │   ├── queue.c
 │   └── queue.h
 ├── core
-│   ├── artwork.h
-│   ├── dynamic_arr.h
+│   ├── dynamic_entry_list.h
+│   ├── history_manager.c
+│   ├── history_manager.h
 │   ├── network_utils.c
 │   ├── network_utils.h
-│   ├── object_pool.h
 │   ├── player_manager.h
+│   ├── startstrokemap.h
 │   ├── stroke_manager.c
 │   ├── stroke_manager.h
 │   ├── types.h
 │   ├── uncommitted_strokes_queue.c
 │   └── uncommitted_strokes_queue.h
-└── server
-    ├── app.c
-    ├── handle_client.c
-    ├── player.c
-    ├── player.h
-    ├── server_data.c
-    ├── server_data.h
-    └── state.c
+├── server
+│   ├── app.c
+│   ├── handle_client.c
+│   ├── player.c
+│   ├── player.h
+│   ├── server_data.c
+│   ├── server_data.h
+│   └── state.c
+└── tests
+    ├── history.c
+    ├── startingpoints.c
+    ├── test.c
+    └── utils.c
 ```
 
 # Inspiring projects

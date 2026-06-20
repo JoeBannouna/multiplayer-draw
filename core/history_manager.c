@@ -2,6 +2,7 @@
 
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "stroke_manager.h"
 #include "types.h"
@@ -43,7 +44,7 @@ UncommittedStroke* HM_start_stroke(HistoryManager* hm, uint16_t player_index) {
           .next_stroke_index = UINT16_MAX,
           .previous_stroke_index = UINT16_MAX,
       },
-      player_index, &hm->stroke_manager
+      player_index
   );
 }
 void HM_add_points(UncommittedStroke* ucs_ptr, StrokePoint* points, int points_num) {
@@ -78,7 +79,7 @@ void HM_getAllState(HistoryManager* hm) {
     bool active = false;
     SEntry* entries = hm->stroke_manager.active_strokes_list.items;
     for (int j = 0; j < hm->stroke_manager.active_strokes_list.count; j++) {
-      if (entries[j].data.stroke_index == i) {
+      if (entries[j].data == i) {
         active = true;
         player_index = entries[j].unique_player_index;
       }
@@ -102,7 +103,7 @@ void HM_getAllState(HistoryManager* hm) {
     bool active = false;
     UCSEntry* entries = hm->ucs_queue.active_strokes_list.items;
     for (int j = 0; j < hm->ucs_queue.active_strokes_list.count; j++) {
-      if (entries[j].data.uncommitted_stroke_ptr == curr) {
+      if (entries[j].data == curr) {
         active = true;
         player_index = entries[j].unique_player_index;
       }
@@ -163,11 +164,7 @@ void HM_print_state(HistoryManager* hm, int mask_flag) {
     printf("\n* SM Entries:\n");
     for (int i = 0; i < hm->stroke_manager.active_strokes_list.count; i++) {
       SEntry entry = hm->stroke_manager.active_strokes_list.items[i];
-      printf(
-          "{ stoke_index: %d, ucs_link: %s, player_index: %u }\n", entry.data.stroke_index,
-          entry.data.uncommitted_stroke_link == NULL ? "NULL" : "somewhere",
-          entry.unique_player_index
-      );
+      printf("{ stoke_index: %d, player_index: %u }\n", entry.data, entry.unique_player_index);
     }
   }
 
@@ -176,10 +173,7 @@ void HM_print_state(HistoryManager* hm, int mask_flag) {
     printf("\n* USQ Entries:\n");
     for (int i = 0; i < hm->ucs_queue.active_strokes_list.count; i++) {
       UCSEntry entry = hm->ucs_queue.active_strokes_list.items[i];
-      printf(
-          "{ ucs_ptr: %p, player_index: %u }\n", entry.data.uncommitted_stroke_ptr,
-          entry.unique_player_index
-      );
+      printf("{ ucs_ptr: %p, player_index: %u }\n", entry.data, entry.unique_player_index);
     }
   }
 
@@ -198,7 +192,7 @@ void HM_print_refs(
     Stroke curr = manager->strokes[i];
 
     SEntry* entry = SList_find_entry(&manager->active_strokes_list, unique_player_index);
-    bool active = entry != NULL && i == entry->data.stroke_index;
+    bool active = entry != NULL && i == entry->data;
 
     if (active) printf(GREEN);
 
@@ -223,7 +217,7 @@ void HM_print_refs(
     UncommittedStroke* curr = q->array[(q->begin + i) % q->capacity];
 
     UCSEntry* entry = UCSList_find_entry(&q->active_strokes_list, unique_player_index);
-    bool active = entry != NULL && curr == entry->data.uncommitted_stroke_ptr;
+    bool active = entry != NULL && curr == entry->data;
 
     if (active) printf(GREEN);
 

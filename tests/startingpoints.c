@@ -13,9 +13,9 @@
 // - Clear
 
 #include <stdint.h>
+#include <stdio.h>
 
-#include "../core/colors.h"
-#include "../core/playersmap.h"
+#include "../core/startstrokemap.h"
 #include "utils.c"
 
 /* ---------------- UTILS --------------------- */

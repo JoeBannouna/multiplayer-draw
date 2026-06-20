@@ -1,7 +1,8 @@
-#ifndef H_PLAYERSMAP
-#define H_PLAYERSMAP
+#ifndef H_STARTSTROKEMAP
+#define H_STARTSTROKEMAP
 
 #include <stdint.h>
+#include <stdlib.h>
 
 #include "types.h"
 

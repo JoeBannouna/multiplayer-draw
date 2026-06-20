@@ -10,7 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "../core/colors.h"
+#include "utils.c"
 #include "history.c"
 #include "startingpoints.c"
 

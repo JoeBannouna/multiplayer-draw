@@ -3,8 +3,6 @@
 
 #include <pthread.h>
 
-// #include "object_pool.h"
-#include "dynamic_arr.h"
 #include "types.h"
 
 void USQ_initalize(UncommittedStrokesQueue* q, uint16_t capacity);
@@ -13,7 +11,7 @@ void USQ_grow(UncommittedStrokesQueue* q);
 int USQ_drain(UncommittedStrokesQueue* q, StrokeManager* stroke_manager);
 // marks it as the active index for that player
 UncommittedStroke* USQ_enqueue(
-    UncommittedStrokesQueue* q, Stroke stroke, int16_t unique_player_index, StrokeManager* manager
+    UncommittedStrokesQueue* q, Stroke stroke, int16_t unique_player_index
 );
 void USQ_add_point(UncommittedStroke* uncommitted_stroke_ptr, StrokePoint point);
 void USQ_destroy(UncommittedStrokesQueue* q);
@@ -22,8 +20,6 @@ void USQ_undo_stroke(
     UncommittedStrokesQueue* q, StrokeManager* manager, uint16_t unique_player_index
 );
 // go to the next uncommitted stroke pointed to by the uncommitted stroke struct
-void USQ_redo_stroke(
-    UncommittedStrokesQueue* q, StrokeManager* manager, uint16_t unique_player_index
-);
+void USQ_redo_stroke(UncommittedStrokesQueue* q, uint16_t unique_player_index);
 
 #endif

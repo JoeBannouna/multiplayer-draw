@@ -9,17 +9,13 @@
 
 // all header files
 #include "../core/history_manager.h"
-#include "../core/stroke_manager.h"
 #include "../core/types.h"
-#include "../core/uncommitted_strokes_queue.h"
 #include "queue.h"
 
 // global variable definitions
 #include "globals.c"
 
 Queue actions_queue;
-// StrokeManager stroke_manager;
-// UncommittedStrokesQueue uncommitted_strokes_queue;
 HistoryManager history_manager;
 bool connected = false;
 char host[500] = "";
@@ -60,8 +56,6 @@ int main(int argc, char* argv[]) {
 
   global_argv = argv;
 
-  //  SM_initalize(&stroke_manager, 128);
-  //  USQ_initalize(&uncommitted_strokes_queue, 16);
   HM_init(&history_manager);
   QU_initalize(&actions_queue, 100);
 
@@ -156,9 +150,6 @@ int main(int argc, char* argv[]) {
   bool is_mouse_left_button_down = false;
   UncommittedStroke* current_uncommitted_stroke;
 
-  // TODO: remove this after debugging is done
-  //  bool stop_draining_debug = false;
-
   // 4. Main game loop
   while (gameIsRunning) {
     Uint64 current_time = SDL_GetTicks();
@@ -181,13 +172,9 @@ int main(int argc, char* argv[]) {
             if (keyboard_state[SDL_SCANCODE_LCTRL]) {
               if (keyboard_state[SDL_SCANCODE_LSHIFT]) {
                 printf("Attempting redo\n");
-                //                SM_redo_stroke(&stroke_manager, &uncommitted_strokes_queue,
-                //                my_player_index);
                 HM_redo(&history_manager, my_player_index);
               } else {
                 printf("Attempting undo\n");
-                //                USQ_undo_stroke(&uncommitted_strokes_queue, &stroke_manager,
-                //                my_player_index);
                 HM_undo(&history_manager, my_player_index);
               }
             }
@@ -201,37 +188,16 @@ int main(int argc, char* argv[]) {
         if (event.button.button == SDL_BUTTON_LEFT) {
           is_mouse_left_button_down = true;
           print_players();
-          //          current_uncommitted_stroke = USQ_enqueue(
-          //              &uncommitted_strokes_queue,
-          //              (Stroke){
-          //                  .color_r = 255,
-          //                  .color_g = 255,
-          //                  .color_b = 255,
-          //                  .points_len = 0,
-          //                  .shape = 0,
-          //                  .undo = false,
-          //                  .next_stroke_index = UINT16_MAX
-          //              },
-          //              my_player_index, &stroke_manager
-          //          );
           current_uncommitted_stroke = HM_start_stroke(&history_manager, my_player_index);
         }
 
-        if (event.button.button == SDL_BUTTON_RIGHT) {
-          //          stop_draining_debug = true;
-        }
+        if (event.button.button == SDL_BUTTON_RIGHT) {}
       }
 
       if (event.type == SDL_EVENT_MOUSE_BUTTON_UP) {
         printf("Am i running?\n");
         if (event.button.button == SDL_BUTTON_LEFT) {
           is_mouse_left_button_down = false;
-          // Cannot stop draining on debug anymore... specific
-          // test cases take care of testing any speicifc behavior instead
-          // of putting test code in the main app logic code...
-          //          if (stop_draining_debug == false) USQ_drain(&uncommitted_strokes_queue,
-          //          &stroke_manager);
-          // USQ_print_refs(&uncommitted_strokes_queue, &stroke_manager, my_player_index);
           HM_end_stroke(&history_manager, &current_uncommitted_stroke);
         }
       }
@@ -251,10 +217,6 @@ int main(int argc, char* argv[]) {
           current_uncommitted_stroke,
           &(StrokePoint){.opacity = 1, .x = (int16_t)mouseX, .y = (int16_t)mouseY}, 1
       );
-      //      USQ_add_point(
-      //          current_uncommitted_stroke,
-      //          (StrokePoint){.opacity = 1, .x = (int16_t)mouseX, .y = (int16_t)mouseY}
-      //      );
     }
 
     // check if the player ended up moving at all

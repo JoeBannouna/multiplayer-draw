@@ -11,6 +11,48 @@
 #include "types.h"
 #include "uncommitted_strokes_queue.h"
 
+void SM_restore(
+    StrokeManager* manager, Stroke* strokes, uint32_t strokes_len, StrokePoint* points,
+    uint32_t points_len, SEntry* s_entries, uint32_t s_entries_len, uint16_t* starting_refs_players,
+    int32_t* starting_refs_stroke_indexes, uint32_t starting_refs_size
+) {
+  SM_destroy(manager);
+
+  pthread_mutex_init(&manager->mutex, NULL);
+  pthread_cond_init(&manager->cond, NULL);
+
+  manager->strokes_len = strokes_len;
+  manager->points_len = points_len;
+  manager->strokes_capacity = strokes_len + 128;
+  manager->points_capacity = points_len + 500;
+
+  manager->strokes = malloc(manager->strokes_capacity * sizeof(Stroke));
+  if (manager->strokes == NULL) {
+    printf("Strokes manager malloc failed!\n");
+    exit(1);
+  }
+
+  manager->points = malloc(manager->points_capacity * sizeof(StrokePoint));
+  if (manager->points == NULL) {
+    printf("Strokes manager malloc failed!\n");
+    exit(1);
+  }
+
+  // ---- copy the stroke data ----
+  // TODO: memcpy might not be the fastest way.
+  // Conduct testing for different methods in the future.
+  // https://stackoverflow.com/questions/2963898/faster-alternative-to-memcpy
+  memcpy(manager->strokes, strokes, strokes_len * sizeof(Stroke));
+  memcpy(manager->points, points, points_len * sizeof(StrokePoint));
+
+  SList_restore(&manager->active_strokes_list, s_entries_len, s_entries);
+
+  SMM_restore(
+      &manager->starting_refs, starting_refs_players, starting_refs_stroke_indexes,
+      starting_refs_size
+  );
+}
+
 void SM_initalize(StrokeManager* manager, uint32_t initial_points_capacity) {
   pthread_mutex_init(&manager->mutex, NULL);
   pthread_cond_init(&manager->cond, NULL);

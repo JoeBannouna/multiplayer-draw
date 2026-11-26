@@ -5,8 +5,13 @@
 
 #include "player.h"
 #include "queue.h"
+#include "../core/history_manager.h"
 
+extern UncommittedStroke* player_current_strokes[];
 extern Queue actions_queue;
+extern Queue strokes_queue;
+
+extern HistoryManager history_manager;
 extern bool connected;
 extern char host[];
 extern uint16_t my_player_index;

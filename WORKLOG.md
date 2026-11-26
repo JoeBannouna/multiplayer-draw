@@ -173,3 +173,17 @@ P2: redo()  # shouldnt do anything because endStroke() hasnt been called yet
 P1: undo()  # shouldnt do anything because endStroke() hasnt been called yet
 P1: redo()  # shouldnt do anything because endStroke() hasnt been called yet
 
+# Entry 4
+
+I'm still working on the syncing of the strokes between the server and clients connected to it.
+
+Currently the server stores the authoraatative state.
+It streams the strokes and entries and starting_refs to clients. 
+But only for committed strokes.
+For uncommitted strokes, nothing is implemented yet.
+I think it should be implemented by just streaming the HistoryManager commands in the proper order back to the newly joined client.
+So that this client can reconstruct the USQ state appropriately.
+It should be incredibly fast to do that given that HM_addPoint doesnt even need to be thread-safe.
+
+On the topic of thread safety, nothing like that is implemented yet.
+This issue must be tackled before actual real time (simeltanous) drawing is properly supported.

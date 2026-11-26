@@ -1,5 +1,7 @@
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
+#include <SDL3_ttf/SDL_ttf.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -15,12 +17,14 @@
 // global variable definitions
 #include "globals.c"
 
-Queue actions_queue;
 HistoryManager history_manager;
+Queue actions_queue;
+Queue strokes_queue;
 bool connected = false;
 char host[500] = "";
-uint16_t my_player_index;
+uint16_t my_player_index = UINT16_MAX;
 char** global_argv;
+UncommittedStroke* player_current_strokes[MAX_PLAYERS];
 
 Player players[MAX_PLAYERS];
 pthread_mutex_t players_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -58,6 +62,7 @@ int main(int argc, char* argv[]) {
 
   HM_init(&history_manager);
   QU_initalize(&actions_queue, 100);
+  QU_initalize(&strokes_queue, 100);
 
   // initalize all players to inactive
   // shouldn't need a lock here since this happens
@@ -72,8 +77,12 @@ int main(int argc, char* argv[]) {
   pthread_create(&network_thread, NULL, network_worker_handler, NULL);
   pthread_detach(network_thread);
 
-  // dont create the window until we're connected
-  while (!connected) { sleep_ms(200); }
+  // Wait for my_player_index to be assigned
+  // (Meaning the other state data, if applicable,
+  // have been recieved and restored to history_manager).
+  // This allows us to safely start the window and other
+  // Main Thread functionality.
+  while (my_player_index == UINT16_MAX) { sleep_ms(100); }
 
   // Pointers for the window and renderer
   SDL_Window* window = NULL;
@@ -110,9 +119,55 @@ int main(int argc, char* argv[]) {
     SDL_SetRenderVSync(renderer, 1);
   }
 
+  // ---- Font Rendering ----
+  if (!TTF_Init()) {
+    SDL_Log("Couldn't initialize SDL_ttf: %s\n", SDL_GetError());
+    return SDL_APP_FAILURE;
+  }
+
+  TTF_Font* Sans = TTF_OpenFont("assets/OpenSans-Regular.ttf", 20);
+  if (Sans == NULL) {
+    printf("Couldn't load the font!!\n");
+    exit(1);
+  }
+
+  uint32_t max_text_size = 100;
+  char player_index_text[max_text_size];
+  char entry_index_text[max_text_size];
+
+  sprintf(player_index_text, "Player Index: %d\n", my_player_index);
+  SEntry* curr_entry = SList_find_entry(&history_manager.stroke_manager.active_strokes_list, my_player_index);
+  uint32_t entry_index = curr_entry == NULL ? -1 : curr_entry->data;
+  sprintf(entry_index_text, "Entry Index: %d\n", entry_index);
+
+  SDL_Color White = {255, 255, 255, 255};
+  SDL_Surface* surfaceMessage = TTF_RenderText_Solid(
+      Sans, player_index_text, strnlen(player_index_text, max_text_size), White
+  );
+  SDL_Surface* surfaceMessage2 = TTF_RenderText_Solid(
+      Sans, entry_index_text, strnlen(entry_index_text, max_text_size), White
+  );
+
+  // now you can convert it into a texture
+  SDL_Texture* Message = SDL_CreateTextureFromSurface(renderer, surfaceMessage);
+  SDL_Texture* Message2 = SDL_CreateTextureFromSurface(renderer, surfaceMessage2);
+
+  SDL_FRect Message_rect;
+  Message_rect.x = 0;    // controls the rect's x coordinate
+  Message_rect.y = 0;    // controls the rect's y coordinte
+  Message_rect.w = 200;  // controls the width of the rect
+  Message_rect.h = 25;   // controls the height of the rect
+
+  SDL_FRect Message_rect2;
+  Message_rect2.x = 0;    // controls the rect's x coordinate
+  Message_rect2.y = 25;    // controls the rect's y coordinte
+  Message_rect2.w = 200;  // controls the width of the rect
+  Message_rect2.h = 25;   // controls the height of the rect
+
   //  Load an image into RAM (Surface)
   // Note: SDL_LoadBMP is built-in. For PNG, you'd use IMG_Load from SDL_image.
   SDL_Surface* tempSurface = SDL_LoadBMP("assets/blackbuck.bmp");
+
   if (!tempSurface) { printf("Unable to load image! SDL_Error: %s\n", SDL_GetError()); }
 
   // 2. "Upload" that image to the GPU (Texture)
@@ -137,6 +192,10 @@ int main(int argc, char* argv[]) {
     dstRects[i].h = 64;  // Height
   }
 
+  SDL_FRect player_mouse;
+  player_mouse.w = 10;
+  player_mouse.h = 10;
+
   Uint64 last_time = SDL_GetTicks();  // Use 64-bit for modern SDL2
   float posX = 100.0f;                // Use floats for smooth movement
   float posY = 100.0f;                // Use floats for smooth movement
@@ -148,7 +207,6 @@ int main(int argc, char* argv[]) {
   float mouseY = -3000;
 
   bool is_mouse_left_button_down = false;
-  UncommittedStroke* current_uncommitted_stroke;
 
   // 4. Main game loop
   while (gameIsRunning) {
@@ -173,11 +231,25 @@ int main(int argc, char* argv[]) {
               if (keyboard_state[SDL_SCANCODE_LSHIFT]) {
                 printf("Attempting redo\n");
                 HM_redo(&history_manager, my_player_index);
+
+                pthread_mutex_lock(&strokes_queue.mutex);
+                QU_enqueue(&strokes_queue, (union PlayerAction){.QueueItem = {.type = RedoStroke}});
+                pthread_cond_signal(&strokes_queue.cond);
+                pthread_mutex_unlock(&strokes_queue.mutex);
               } else {
                 printf("Attempting undo\n");
                 HM_undo(&history_manager, my_player_index);
+
+                pthread_mutex_lock(&strokes_queue.mutex);
+                QU_enqueue(&strokes_queue, (union PlayerAction){.QueueItem = {.type = UndoStroke}});
+                pthread_cond_signal(&strokes_queue.cond);
+                pthread_mutex_unlock(&strokes_queue.mutex);
               }
             }
+            break;
+          }
+          case SDLK_W: {
+            if (keyboard_state[SDL_SCANCODE_LCTRL]) { gameIsRunning = false; }
             break;
           }
         }
@@ -188,7 +260,13 @@ int main(int argc, char* argv[]) {
         if (event.button.button == SDL_BUTTON_LEFT) {
           is_mouse_left_button_down = true;
           print_players();
-          current_uncommitted_stroke = HM_start_stroke(&history_manager, my_player_index);
+          player_current_strokes[my_player_index] =
+              HM_start_stroke(&history_manager, my_player_index);
+
+          pthread_mutex_lock(&strokes_queue.mutex);
+          QU_enqueue(&strokes_queue, (union PlayerAction){.QueueItem = {.type = StartStroke}});
+          pthread_cond_signal(&strokes_queue.cond);
+          pthread_mutex_unlock(&strokes_queue.mutex);
         }
 
         if (event.button.button == SDL_BUTTON_RIGHT) {}
@@ -198,7 +276,12 @@ int main(int argc, char* argv[]) {
         printf("Am i running?\n");
         if (event.button.button == SDL_BUTTON_LEFT) {
           is_mouse_left_button_down = false;
-          HM_end_stroke(&history_manager, &current_uncommitted_stroke);
+          HM_end_stroke(&history_manager, &player_current_strokes[my_player_index]);
+
+          pthread_mutex_lock(&strokes_queue.mutex);
+          QU_enqueue(&strokes_queue, (union PlayerAction){.QueueItem = {.type = EndStroke}});
+          pthread_cond_signal(&strokes_queue.cond);
+          pthread_mutex_unlock(&strokes_queue.mutex);
         }
       }
     }
@@ -214,9 +297,23 @@ int main(int argc, char* argv[]) {
           history_manager.stroke_manager.strokes_len - (uint32_t)1
       );
       HM_add_points(
-          current_uncommitted_stroke,
+          player_current_strokes[my_player_index],
           &(StrokePoint){.opacity = 1, .x = (int16_t)mouseX, .y = (int16_t)mouseY}, 1
       );
+      pthread_mutex_lock(&strokes_queue.mutex);
+      QU_enqueue(
+          &strokes_queue,
+          (union PlayerAction){
+              .QueueItem = {
+                  .type = AddPoint,
+                  .AddPointMessage = {
+                      .player_index = my_player_index, .mouseX = mouseX, .mouseY = mouseY
+                  }
+              }
+          }
+      );
+      pthread_cond_signal(&strokes_queue.cond);
+      pthread_mutex_unlock(&strokes_queue.mutex);
     }
 
     // check if the player ended up moving at all
@@ -228,7 +325,11 @@ int main(int argc, char* argv[]) {
       // Moved! Add that movement to the queue
       pthread_mutex_lock(&actions_queue.mutex);
       if (QU_is_full(&actions_queue)) printf("Queue full\n");
-      else QU_enqueue(&actions_queue, (MoveAction){.x = move_action.x, .y = move_action.y});
+      else
+        QU_enqueue(
+            &actions_queue,
+            (union PlayerAction){.MoveAction = {.x = move_action.x, .y = move_action.y}}
+        );
 
       pthread_cond_signal(&actions_queue.cond);
       pthread_mutex_unlock(&actions_queue.mutex);
@@ -237,6 +338,10 @@ int main(int argc, char* argv[]) {
     // 3. Update the Rect (casting float back to int for the GPU)
     dstRect.x = (int)posX;
     dstRect.y = (int)posY;
+
+    // ----- Update Mouse Position -------
+    player_mouse.x = mouseX;
+    player_mouse.y = mouseY;
 
     // Rendering
     SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255);  // Set draw color to black
@@ -248,6 +353,9 @@ int main(int argc, char* argv[]) {
     // Passing NULL for the source rect means "use the whole image"
     SDL_RenderTexture(renderer, playerTexture, NULL, &dstRect);
 
+    SDL_RenderTexture(renderer, Message, NULL, &Message_rect);
+    SDL_RenderTexture(renderer, Message2, NULL, &Message_rect2);
+
     pthread_mutex_lock(&players_mutex);
     for (size_t i = 0; i < MAX_PLAYERS; i++) {
       if (players[i].active) {
@@ -257,6 +365,9 @@ int main(int argc, char* argv[]) {
       }
     }
     pthread_mutex_unlock(&players_mutex);
+
+    // Render a custom mouse
+    SDL_RenderTexture(renderer, playerTexture, NULL, &player_mouse);
 
     // Permenant history
     size_t point_cursor = 0;
@@ -315,6 +426,12 @@ int main(int argc, char* argv[]) {
   SDL_DestroyRenderer(renderer);
   SDL_DestroyWindow(window);
   SDL_Quit();
+
+  // Text cleanup
+  SDL_DestroySurface(surfaceMessage);
+  SDL_DestroyTexture(Message);
+  SDL_DestroySurface(surfaceMessage2);
+  SDL_DestroyTexture(Message2);
 
   return 0;
 }

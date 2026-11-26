@@ -5,9 +5,6 @@
 #include <stdlib.h>
 
 void QU_initalize(Queue* queue, uint16_t capacity) {
-  // queue->mutex = PTHREAD_MUTEX_INITIALIZER;
-  // queue->cond = PTHREAD_COND_INITIALIZER;
-
   pthread_mutex_init(&queue->mutex, NULL);
   pthread_cond_init(&queue->cond, NULL);
 
@@ -15,7 +12,8 @@ void QU_initalize(Queue* queue, uint16_t capacity) {
   queue->end = 0;
   queue->len = 0;
 
-  queue->array = malloc(capacity * sizeof(MoveAction));
+  // TODO: More graceful handling needed
+  queue->array = malloc(capacity * sizeof(union PlayerAction));
   if (queue->array == NULL) {
     printf("Queue malloc failed!\n");
     exit(1);
@@ -31,7 +29,7 @@ void QU_destroy(Queue* queue) {
 }
 
 // enqueue at end of the queue
-void QU_enqueue(Queue* queue, const MoveAction item) {
+void QU_enqueue(Queue* queue, const union PlayerAction item) {
   if (queue->len == queue->capacity) {
     // Queue is full! (Handle error or resize)
     printf("Tried enqueing while capacity reached, you did something wrong");
@@ -61,13 +59,13 @@ bool QU_is_empty(Queue* queue) { return queue->len == 0; }
 bool QU_is_full(Queue* queue) { return queue->len == queue->capacity; }
 
 // dequeue from the beginning of the queue
-MoveAction QU_dequeue(Queue* queue) {
+union PlayerAction QU_dequeue(Queue* queue) {
   if (queue->len == 0) {
     printf("Tried dequeing while queue is empty, you did something wrong");
     exit(1);
   }
 
-  MoveAction target = queue->array[queue->begin];
+  union PlayerAction target = queue->array[queue->begin];
 
   queue->begin = (uint16_t)(queue->begin + 1) % queue->capacity;
   queue->len--;
@@ -76,4 +74,4 @@ MoveAction QU_dequeue(Queue* queue) {
 }
 
 // peak the beginning of the queue (probably not needed)
-MoveAction QU_peek(Queue* queue) { return queue->array[queue->begin]; }
+union PlayerAction QU_peek(Queue* queue) { return queue->array[queue->begin]; }

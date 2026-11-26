@@ -14,10 +14,12 @@
 #include "../core/types.h"
 #include "player.h"
 #include "server_data.h"
+#include "../core/history_manager.h"
 
 // global variables definitions
 #include "state.c"
 
+HistoryManager history_manager;
 Player players[MAX_PLAYERS];
 pthread_mutex_t players_mutex = PTHREAD_MUTEX_INITIALIZER;
 ServerData server_data;
@@ -25,6 +27,9 @@ char** global_argv;
 
 // data structures/utils implementations
 #include "../core/network_utils.c"
+#include "../core/history_manager.c"
+#include "../core/stroke_manager.c"
+#include "../core/uncommitted_strokes_queue.c"
 #include "player.c"
 #include "server_data.c"
 
@@ -137,6 +142,10 @@ int main(int argc, char* argv[]) {
     players[i].x = 0;
     players[i].y = 0;
   }
+
+
+  // initialize the history manager
+  HM_init(&history_manager);
 
   print_players();
 

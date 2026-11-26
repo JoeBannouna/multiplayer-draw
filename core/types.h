@@ -1,23 +1,53 @@
 #ifndef TYPES_H
 #define TYPES_H
 
-#include "dynamic_entry_list.h"
+#include <pthread.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <pthread.h>
+
+#include "dynamic_entry_list.h"
 
 typedef enum : uint16_t {
+  // ---- Header Types ----
+  // Some header types are sent only from CLIENT to SERVER
+  // Other are sent only from SERVER to CLIENT
+  // Other events are sent back and forth between both
+
+  // ---- Client to Server ----
+
+  // Currently used for player movement, since that isn't
+  // really helpful it will change to mouse movement to
+  // show a live cursor for every player in the server
   MOVE_ACTION,
-  CHAT,
+
+  PLAYER_USERNAME_ASSIGNMENT,
+
+  // ---- Server to Client ----
+
+  // This event gives the 
+  PLAYER_DATA_ASSIGNMENT,
+
   PLAYER_MOVE_UPDATE,
+
   PLAYER_JOIN_EVENT,
   PLAYER_LEAVE_EVENT,
+
+
+  // ---- Bidirectional ----
   PLAYER_STROKE_START,
   PLAYER_STROKE_END,
   PLAYER_POINT_ADD,
-  PLAYER_INDEX_ASSIGNMENT,
-  PLAYER_USERNAME_ASSIGNMENT,
+  PLAYER_UNDO_STROKE,
+  PLAYER_REDO_STROKE,
+  CHAT,
+
 } HeaderType;
+
+typedef struct __attribute__((packed)) {
+  uint16_t player_index;
+  int16_t mouseX;
+  int16_t mouseY;
+} AddPointMessage;
 
 typedef struct __attribute__((packed)) {
   uint16_t type;
@@ -34,6 +64,27 @@ typedef struct __attribute__((packed)) {
   int16_t y;
   int16_t player_index;
 } PlayerPositionUpdatePacket;
+
+enum PossibleActions { AddPoint, EndStroke, StartStroke, UndoStroke, RedoStroke };
+typedef struct {
+  enum PossibleActions type;
+  union {
+    AddPointMessage AddPointMessage;
+  };
+} QueueItem;
+
+union PlayerAction {
+  MoveAction MoveAction;
+  QueueItem QueueItem;
+};
+
+typedef struct {
+  uint16_t player_index;
+  uint32_t strokes_len;
+  uint32_t points_len;
+  uint32_t entry_indexes_len;
+  uint32_t starting_refs_len;
+} PlayerJoinData;
 
 // typedef struct __attribute__((packed)) {
 //   int16_t x;
@@ -114,8 +165,8 @@ typedef struct USQMap {
 } USQMap;
 
 typedef struct SMMap {
-  int size;
-  int capacity;
+  uint32_t size;
+  uint32_t capacity;
   uint16_t* players;
   int32_t* stroke_indexes;
 } SMMap;
@@ -148,7 +199,8 @@ typedef struct {
   SList active_strokes_list;
 } StrokeManager;
 
-#define MAX_HEADER_LENGTH sizeof(PlayerPositionUpdatePacket)
+
+#define MAX_HEADER_LENGTH UINT16_MAX
 #define MAX_CHAT_SIZE 500
 
 #endif

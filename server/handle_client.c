@@ -1,4 +1,5 @@
 #include <netdb.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -12,6 +13,8 @@
 // global variable definitions
 #include "state.c"
 
+UncommittedStroke* player_current_strokes[MAX_PLAYERS];
+
 // Handles client actions
 // returns 'true' on successful handlings
 // returns 'false' to indicate an error occured and thus the thread needs to be terminated
@@ -20,15 +23,122 @@ bool handle_client_packet(int playerfd, int16_t player_index, HeaderMessage* hea
   uint16_t recieved_header_length = ntohs(header->length);
 
   HeaderMessage send_header;
+  ssize_t bytes;
 
   switch (recieved_header_type) {
-    case MOVE_ACTION:
+    case PLAYER_STROKE_START: {
+      if (recieved_header_length != 0) {
+        printf("Invalid stroke_start header length! Closing connection with socket %d\n", playerfd);
+        return false;
+      }
+      int16_t p_index_network = htons(player_index);
+
+      player_current_strokes[player_index] = HM_start_stroke(&history_manager, player_index);
+
+      send_header.length = htons(sizeof(int16_t));
+      send_header.type = htons(PLAYER_STROKE_START);
+
+      stream_player_event(player_index, &send_header, &p_index_network, sizeof(int16_t));
+
+      return true;
+    }
+    case PLAYER_STROKE_END: {
+      if (recieved_header_length != 0) {
+        printf("Invalid stroke_end header length! Closing connection with socket %d\n", playerfd);
+        return false;
+      }
+      int16_t p_index_network = htons(player_index);
+
+      HM_end_stroke(&history_manager, &player_current_strokes[player_index]);
+
+      send_header.length = htons(sizeof(int16_t));
+      send_header.type = htons(PLAYER_STROKE_END);
+
+      stream_player_event(player_index, &send_header, &p_index_network, sizeof(int16_t));
+
+      return true;
+    }
+    case PLAYER_UNDO_STROKE: {
+      if (recieved_header_length != 0) {
+        printf("Invalid undo_stroke header length! Closing connection with socket %d\n", playerfd);
+        return false;
+      }
+      int16_t p_index_network = htons(player_index);
+
+      HM_undo(&history_manager, player_index);
+
+      send_header.length = htons(sizeof(int16_t));
+      send_header.type = htons(PLAYER_UNDO_STROKE);
+
+      stream_player_event(player_index, &send_header, &p_index_network, sizeof(int16_t));
+
+      return true;
+    }
+    case PLAYER_REDO_STROKE: {
+      if (recieved_header_length != 0) {
+        printf("Invalid undo_stroke header length! Closing connection with socket %d\n", playerfd);
+        return false;
+      }
+      int16_t p_index_network = htons(player_index);
+
+      HM_redo(&history_manager, player_index);
+
+      send_header.length = htons(sizeof(int16_t));
+      send_header.type = htons(PLAYER_REDO_STROKE);
+
+      stream_player_event(player_index, &send_header, &p_index_network, sizeof(int16_t));
+
+      return true;
+    }
+    case PLAYER_POINT_ADD: {
+      printf("RECEIVING POIND\n");
+      if (recieved_header_length != sizeof(AddPointMessage)) {
+        printf("Invalid add_point header length! Closing connection with socket %d\n", playerfd);
+        return false;
+      }
+
+      AddPointMessage msg;
+      bytes = recv_exact(playerfd, &msg, sizeof(AddPointMessage));
+      msg.player_index = htons(player_index);
+
+      // connection closed
+      if (bytes == 1) {
+        printf("Connection closed in the move action?\n");
+        return false;
+      }
+
+      if (bytes == -1) {
+        perror("move action recv");
+        // continue;
+        // i think return true here to let the loop continue & ignore this action that had an
+        // error??
+        return true;
+      }
+
+      // Save the state here
+      int16_t mouseX = (uint16_t)ntohs(msg.mouseX);
+      int16_t mouseY = (uint16_t)ntohs(msg.mouseY);
+
+      HM_add_points(
+          player_current_strokes[player_index],
+          &(StrokePoint){.opacity = 1, .x = (int16_t)mouseX, .y = (int16_t)mouseY}, 1
+      );
+
+      // construct the header to stream to all other players
+      send_header.length = htons(sizeof(AddPointMessage));
+      send_header.type = htons(PLAYER_POINT_ADD);
+
+      stream_player_event(player_index, &send_header, &msg, sizeof(AddPointMessage));
+
+      return true;
+    }
+    case MOVE_ACTION: {
       if (recieved_header_length != sizeof(MoveAction)) {
         printf("Invalid header length! Closing connection with socket %d\n", playerfd);
         return false;
       }
       MoveAction action;
-      ssize_t bytes = recv_exact(playerfd, &action, sizeof(MoveAction));
+      bytes = recv_exact(playerfd, &action, sizeof(MoveAction));
 
       // connection closed
       if (bytes == 1) {
@@ -62,7 +172,8 @@ bool handle_client_packet(int playerfd, int16_t player_index, HeaderMessage* hea
       stream_player_event(player_index, &send_header, &packet, sizeof(PlayerPositionUpdatePacket));
 
       return true;
-    case CHAT:
+    }
+    case CHAT: {
       if (recieved_header_length > MAX_CHAT_SIZE) {
         printf("Message too large! Disconnecting malicious client.\n");
         return false;
@@ -83,9 +194,13 @@ bool handle_client_packet(int playerfd, int16_t player_index, HeaderMessage* hea
       }
 
       return true;
-    default:
-      if (send(playerfd, "Not sure what you're tryna tell me bud.\n", 40, 0) == -1) perror("send");
-      return false;
+    }
+    default: {
+      printf("Not sure what this brotha is tryna tell me\n");
+      //      if (send(playerfd, "Not sure what you're tryna tell me bud.\n", 40, 0) == -1)
+      //      perror("send");
+      return true;
+    }
   }
 
   return true;
@@ -145,11 +260,29 @@ void* handle_client(void* new_fd_p) {
 
   int16_t player_unique_index =
       SD_get_player_unique_index(&server_data, username_buffer, received_header.length);
-  int16_t player_unique_index_network_format = htons(player_unique_index);
 
   /// --- SEND THE NEW CLIENT HIS INDEX BACK TO HIM ---
+  /// And additionally send all the current state in the server
+
+  PlayerJoinData player_join_data = {
+      .player_index = htons(player_unique_index),
+      .points_len = htonl(history_manager.stroke_manager.points_len),
+      .strokes_len = htonl(history_manager.stroke_manager.strokes_len),
+      .entry_indexes_len = htonl(history_manager.stroke_manager.active_strokes_list.count),
+      .starting_refs_len = htonl(history_manager.stroke_manager.starting_refs.size),
+  };
+
+  uint32_t player_data_length = sizeof(PlayerJoinData) +
+                                history_manager.stroke_manager.strokes_len * sizeof(Stroke) +
+                                history_manager.stroke_manager.points_len * sizeof(StrokePoint) + 
+                                history_manager.stroke_manager.active_strokes_list.count * sizeof(SEntry) +
+                                history_manager.stroke_manager.starting_refs.size * sizeof(uint16_t) +
+                                history_manager.stroke_manager.starting_refs.size * sizeof(uint32_t);
+
+  printf("Sending a player data length %d\n", player_data_length);
+
   HeaderMessage header_message = {
-      .length = htons(sizeof(int16_t)), .type = htons(PLAYER_INDEX_ASSIGNMENT)
+      .length = htons(player_data_length), .type = htons(PLAYER_DATA_ASSIGNMENT)
   };
 
   if (send(players[player_index].sock_fd, &header_message, sizeof(HeaderMessage), 0) == -1)
@@ -157,10 +290,51 @@ void* handle_client(void* new_fd_p) {
 
   // if (send(players[player_index].sock_fd, &player_index, sizeof(int16_t), 0) == -1)
   // perror("send");
-  if (send(
-          players[player_index].sock_fd, &player_unique_index_network_format, sizeof(int16_t), 0
-      ) == -1)
+  if (send(players[player_index].sock_fd, &player_join_data, sizeof(PlayerJoinData), 0) == -1)
     perror("send");
+
+  /// --- STREAMING ALL THE CURRENT SERVER
+  /// DATA (STROKES) TO THE NEWLY JOINED PLAYER ---
+
+  if (history_manager.stroke_manager.strokes_len > 0 &&
+      history_manager.stroke_manager.points_len > 0) {
+    // -- Send the strokes arr ---
+    if (send(
+            players[player_index].sock_fd, history_manager.stroke_manager.strokes,
+            history_manager.stroke_manager.strokes_len * sizeof(Stroke), 0
+        ) == -1)
+      perror("send");
+
+    // -- Send the points arr ---
+    if (send(
+            players[player_index].sock_fd, history_manager.stroke_manager.points,
+            history_manager.stroke_manager.points_len * sizeof(StrokePoint), 0
+        ) == -1)
+      perror("send");
+
+    // -- Send the stroke entries arr ---
+    if (send(
+            players[player_index].sock_fd, history_manager.stroke_manager.active_strokes_list.items,
+            history_manager.stroke_manager.active_strokes_list.count * sizeof(SEntry), 0
+        ) == -1)
+      perror("send");
+
+    // -- Send the starting_refs players arr ---
+    if (send(
+            players[player_index].sock_fd, history_manager.stroke_manager.starting_refs.players,
+            history_manager.stroke_manager.starting_refs.size * sizeof(uint16_t), 0
+        ) == -1)
+      perror("send");
+
+    // -- Send the starting_refs stroke_indexes arr ---
+    if (send(
+            players[player_index].sock_fd,
+            history_manager.stroke_manager.starting_refs.stroke_indexes,
+            history_manager.stroke_manager.starting_refs.size * sizeof(int32_t), 0
+        ) == -1)
+      perror("send");
+  }
+  /// --------
 
   /// --- STREAMING PLAYER JOIN EVENT TO ALL OTHER PLAYERS AND
   /// STREAMING JOIN EVENTS TO THE CURRENT PLAYER FOR
@@ -209,7 +383,6 @@ void* handle_client(void* new_fd_p) {
     }
   }
   pthread_mutex_unlock(&players_mutex);
-
   /// ---------
 
   /// --- ACCEPTING ACTIONS FROM PLAYERS ----
